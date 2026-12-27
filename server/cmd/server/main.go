@@ -56,6 +56,8 @@ func main() {
 		"session",
 		memstore.NewStore([]byte(generateSessionSecret())),
 	))
+	pacHandler := handler.NewPACHandler()
+	r.GET("/pac", pacHandler.Serve)
 	api := r.Group("/api")
 	{
 		authHandler := handler.NewAuthHandler()

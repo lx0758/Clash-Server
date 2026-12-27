@@ -71,6 +71,34 @@
             </el-card>
           </el-form>
 
+          <el-card class="form-section pac-card">
+            <template #header>
+              <div class="section-header">
+                <span>PAC 自动配置</span>
+                <el-tag type="success" size="small">已启用</el-tag>
+              </div>
+            </template>
+            <div class="pac-row">
+              <span class="pac-label">PAC 地址</span>
+              <code class="pac-url">{{ pacUrl }}</code>
+              <el-button size="small" @click="copyPacUrl">复制地址</el-button>
+            </div>
+            <div class="pac-actions">
+              <el-button type="primary" plain @click="openPacPreview">查看内容</el-button>
+            </div>
+            <ul class="pac-hints">
+              <li>
+                PAC 根据当前激活订阅中的域名类规则（DOMAIN / DOMAIN-SUFFIX / DOMAIN-KEYWORD / DOMAIN-REGEX）判断直连，其余流量统一交给 Mihomo 分流。
+              </li>
+              <li>
+                请在需要配置代理的设备可访问的地址下复制；局域网设备需在核心配置中开启"允许局域网"并确保可访问 mixed-port。
+              </li>
+              <li>
+                订阅、规则或混合端口变化后 PAC 会自动更新；若客户端仍使用旧脚本，请重新加载系统代理设置或重启客户端。
+              </li>
+            </ul>
+          </el-card>
+
           <el-alert
             v-if="saveResult"
             :type="saveResult.partial ? 'warning' : saveResult.core_error ? 'error' : 'success'"
@@ -85,6 +113,15 @@
               {{ saving ? '保存中...' : '保存配置' }}
             </el-button>
           </div>
+
+          <el-dialog
+            v-model="pacPreviewVisible"
+            title="PAC 自动配置内容"
+            :width="isMobile ? '92%' : '760px'"
+          >
+            <div v-if="pacPreviewLoading" class="pac-preview-loading">加载中...</div>
+            <pre v-else class="pac-preview">{{ pacPreviewContent }}</pre>
+          </el-dialog>
         </div>
       </template>
     </el-skeleton>
@@ -159,6 +196,38 @@ const saveResultTitle = computed(() => {
   }
   return '配置已保存，核心已生效'
 })
+
+const pacUrl = computed(() => `${window.location.origin}/pac`)
+const pacPreviewVisible = ref(false)
+const pacPreviewLoading = ref(false)
+const pacPreviewContent = ref('')
+
+const copyPacUrl = async () => {
+  try {
+    await navigator.clipboard.writeText(pacUrl.value)
+    toastStore.success('PAC 地址已复制')
+  } catch {
+    toastStore.error('复制失败，请手动复制地址')
+  }
+}
+
+const openPacPreview = async () => {
+  pacPreviewVisible.value = true
+  pacPreviewLoading.value = true
+  pacPreviewContent.value = ''
+  try {
+    const response = await fetch('/pac', { cache: 'no-store' })
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`)
+    }
+    pacPreviewContent.value = await response.text()
+  } catch (err) {
+    pacPreviewContent.value = `加载失败：${err instanceof Error ? err.message : '未知错误'}`
+    toastStore.error('获取 PAC 内容失败')
+  } finally {
+    pacPreviewLoading.value = false
+  }
+}
 
 const saveConfig = async () => {
   // 端口类变更会重启核心并断开当前连接, 需先确认
@@ -240,6 +309,69 @@ h2 {
   border-top: 1px solid #e2e8f0;
 }
 
+.pac-card {
+  margin-top: 16px;
+}
+
+.pac-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pac-label {
+  color: #64748b;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.pac-url {
+  flex: 1;
+  min-width: 200px;
+  padding: 8px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  color: #0f172a;
+  font-family: 'SF Mono', Consolas, monospace;
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.pac-actions {
+  margin-top: 12px;
+}
+
+.pac-hints {
+  margin: 16px 0 0;
+  padding-left: 18px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.pac-preview {
+  margin: 0;
+  padding: 12px;
+  max-height: 60vh;
+  overflow: auto;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  color: #0f172a;
+  font-family: 'SF Mono', Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre;
+}
+
+.pac-preview-loading {
+  padding: 20px 0;
+  color: #64748b;
+  text-align: center;
+}
+
 :deep(.el-form-item__label) {
   color: #64748b;
 }
@@ -247,6 +379,10 @@ h2 {
 @media (max-width: 768px) {
   h2 {
     font-size: 20px;
+  }
+
+  .pac-url {
+    flex-basis: 100%;
   }
 }
 </style>
